@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exp 2 - Hotel Room Booking</title>
+<style>
+  * { box-sizing: border-box; font-family: Arial, sans-serif; }
+  body { margin: 0; background: #f6f7f9; color: #1f2937; }
+  header { background: #1e3a5f; color: #fff; padding: 16px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+  main { max-width: 1120px; margin: 20px auto; padding: 0 16px; }
+  .card { background: #fff; padding: 18px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,.07); margin-bottom: 16px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+  .room { border: 1px solid #d1d5db; border-radius: 6px; padding: 12px; }
+  input, select, button { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 5px; }
+  button.primary { background: #1e3a5f; color: #fff; border: 0; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { border: 1px solid #e5e7eb; padding: 8px; text-align: left; font-size: 14px; }
+  th { background: #f1f5f9; }
+</style>
+</head>
+<body>
+<header>
+  <h2>Coastal Stay Hotels</h2>
+  <div>
+    <label><input type="checkbox" id="adminToggle" onchange="renderAll()"> Admin Mode</label>
+  </div>
+</header>
+
+<main>
+  <div class="card">
+    <h3>Search &amp; Check Availability</h3>
+    <div class="grid">
+      <input id="dest" value="Chennai" placeholder="Destination">
+      <input id="checkin" type="date">
+      <input id="guests" type="number" min="1" max="6" value="2" placeholder="Guests">
+      <input id="guestName" placeholder="Guest Name / Email">
+    </div>
+    <div id="roomsGrid" class="grid" style="margin-top:14px;"></div>
+  </div>
+
+  <div class="card">
+    <h3>My Bookings (Modify/Cancel Allowed Up to 3 Days Before Arrival)</h3>
+    <table>
+      <thead><tr><th>ID</th><th>Guest</th><th>Room</th><th>Arrival</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="bookingsBody"></tbody>
+    </table>
+  </div>
+
+  <div id="adminCard" class="card" style="display:none;">
+    <h3>Administrator Room Inventory Controls</h3>
+    <div id="adminRooms"></div>
+  </div>
+
+  <div class="card">
+    <h3>Hotel Info, Q&amp;A, Travel Guide &amp; Privacy Policy</h3>
+    <p id="aboutText"><strong>About Us:</strong> Responsive hotel reservation portal with instant availability and confirmation emails.</p>
+    <p id="qaText"><strong>Customer Service Q&amp;A:</strong> Free changes or cancellations up to 72 hours before check-in.</p>
+    <p id="guideText"><strong>Local Travel Guide:</strong> Airport shuttle and metro access available within 15 minutes.</p>
+    <p id="privacyText"><strong>Privacy Policy:</strong> Guest records and payment tokens are encrypted and never sold.</p>
+  </div>
+</main>
+
+<script>
+const DAY = 86400000;
+const defaultDate = new Date(Date.now() + 5 * DAY).toISOString().slice(0, 10);
+document.getElementById("checkin").value = defaultDate;
+
+let hState = JSON.parse(localStorage.getItem("hotel_state") || "null") || {
+  rooms: [
+    { type: "Standard Room", qty: 5, price: 2500 },
+    { type: "Deluxe Room", qty: 4, price: 4200 },
+    { type: "Executive Suite", qty: 3, price: 6800 },
+    { type: "Family Villa", qty: 2, price: 9500 }
+  ],
+  bookings: []
+};
+
+function saveHotel() { localStorage.setItem("hotel_state", JSON.stringify(hState)); renderAll(); }
+function daysUntil(dateStr) {
+  return (new Date(dateStr + "T00:00:00").getTime() - Date.now()) / DAY;
+}
+function bookRoom(idx) {
+  const date = document.getElementById("checkin").value;
+  const name = document.getElementById("guestName").value.trim() || "Guest User";
+  const r = hState.rooms[idx];
+  if (!date) return alert("Select arrival date.");
+  if (r.qty <= 0) return alert("No rooms available.");
+  r.qty -= 1;
+  hState.bookings.push({ id: "HB" + (Date.now() % 100000), guest: name, room: r.type, arrival: date, status: "Confirmed" });
+  alert(`Confirmation sent for ${r.type} on ${date}.`);
+  saveHotel();
+}
+function changeBooking(id) {
+  const b = hState.bookings.find(x => x.id === id);
+  if (!b || b.status === "Cancelled") return;
+  if (daysUntil(b.arrival) < 3) return alert("Cannot modify within 3 days of arrival.");
+  const nextDate = prompt("Enter new arrival date (YYYY-MM-DD):", b.arrival);
+  if (nextDate) { b.arrival = nextDate; saveHotel(); }
+}
+function cancelBooking(id) {
+  const b = hState.bookings.find(x => x.id === id);
+  if (!b || b.status === "Cancelled") return;
+  if (daysUntil(b.arrival) < 3) return alert("Cannot cancel within 3 days of arrival.");
+  b.status = "Cancelled";
+  const room = hState.rooms.find(r => r.type === b.room);
+  if (room) room.qty += 1;
+  saveHotel();
+}
+function updateRoom(idx, qty, price) {
+  hState.rooms[idx].qty = Math.max(0, Number(qty));
+  hState.rooms[idx].price = Math.max(0, Number(price));
+  saveHotel();
+}
+function renderAll() {
+  const isAdmin = document.getElementById("adminToggle").checked;
+  document.getElementById("roomsGrid").innerHTML = hState.rooms.map((r, i) => `
+    <div class="room">
+      <strong>${r.type}</strong>
+      <p>Rate: Rs. ${r.price}/night</p>
+      <p>Available: <b>${r.qty}</b></p>
+      <button class="primary" onclick="bookRoom(${i})" ${r.qty === 0 ? "disabled" : ""}>Book Now</button>
+    </div>
+  `).join("");
+
+  document.getElementById("bookingsBody").innerHTML = hState.bookings.map(b => `
+    <tr>
+      <td>${b.id}</td><td>${b.guest}</td><td>${b.room}</td><td>${b.arrival}</td><td>${b.status}</td>
+      <td>
+        <button onclick="changeBooking('${b.id}')">Change</button>
+        <button onclick="cancelBooking('${b.id}')">Cancel</button>
+      </td>
+    </tr>
+  `).join("") || "<tr><td colspan='6'>No bookings yet.</td></tr>";
+
+  document.getElementById("adminCard").style.display = isAdmin ? "block" : "none";
+  document.getElementById("adminRooms").innerHTML = hState.rooms.map((r, i) => `
+    <div style="display:flex;gap:8px;margin-bottom:8px;align-items:center;">
+      <span style="width:150px;">${r.type}</span>
+      Qty: <input type="number" value="${r.qty}" onchange="updateRoom(${i}, this.value, ${r.price})" style="width:80px;">
+      Price: <input type="number" value="${r.price}" onchange="updateRoom(${i}, ${r.qty}, this.value)" style="width:100px;">
+    </div>
+  `).join("");
+}
+renderAll();
+</script>
+</body>
+</html>

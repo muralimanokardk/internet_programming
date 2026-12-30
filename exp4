@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exp 4 - Train Reservation System</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #eef2f7; margin: 0; color: #0f172a; }
+  header { background: #0f4c81; color: #fff; padding: 16px 24px; }
+  main { max-width: 980px; margin: 20px auto; padding: 0 16px; }
+  .card { background: #fff; padding: 18px; border-radius: 8px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.07); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  input, select, button { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 4px; }
+  button.primary { background: #0f4c81; color: #fff; border: 0; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
+</style>
+</head>
+<body>
+<header><h2>National Rail Reservation Portal</h2></header>
+<main>
+  <div class="card">
+    <h3>Passenger Login &amp; Ticket Booking</h3>
+    <div class="row">
+      <input id="railUser" placeholder="IRCTC / Passenger ID">
+      <input id="paxFullName" placeholder="Passenger Name">
+      <input id="fromStn" value="MAS (Chennai)" placeholder="Origin">
+      <input id="toStn" value="SBC (Bengaluru)" placeholder="Destination">
+    </div>
+    <div class="row">
+      <input id="journeyDate" type="date">
+      <select id="coachClass">
+        <option value="3A" data-fare="1150">3AC - Rs.1150</option>
+        <option value="2A" data-fare="1650">2AC - Rs.1650</option>
+        <option value="SL" data-fare="420">Sleeper - Rs.420</option>
+      </select>
+      <select id="payMode">
+        <option value="Online UPI/Card">Online</option>
+        <option value="Counter Cash">Offline</option>
+      </select>
+      <button class="primary" onclick="bookTrain()">Pay &amp; Generate PNR</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>PNR Status Lookup &amp; Cancellation</h3>
+    <div class="row">
+      <input id="pnrQuery" placeholder="Enter PNR (e.g. PNR4821)">
+      <button onclick="checkPNR()">Check Status</button>
+      <button onclick="cancelPNR()">Cancel &amp; Refund (80%)</button>
+    </div>
+    <p id="pnrResult">Enter a PNR number to view CNF / RAC / WL status.</p>
+  </div>
+
+  <div class="card">
+    <h3>Reservation Ledger</h3>
+    <table>
+      <thead><tr><th>PNR</th><th>Passenger</th><th>Route</th><th>Class</th><th>Fare</th><th>Status</th><th>Print</th></tr></thead>
+      <tbody id="railBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<script>
+document.getElementById("journeyDate").value = new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 10);
+let tState = JSON.parse(localStorage.getItem("rail_state") || "null") || {
+  tickets: [
+    { pnr: "PNR4821", user: "demo", pax: "Murali", route: "MAS -> SBC", date: "2026-12-31", cls: "3A", fare: 1150, pay: "Online", status: "CNF" }
+  ]
+};
+function saveRail() { localStorage.setItem("rail_state", JSON.stringify(tState)); renderRail(); }
+function bookTrain() {
+  const user = document.getElementById("railUser").value.trim();
+  if (!user) return alert("Please enter Passenger ID to log in first.");
+  const pax = document.getElementById("paxFullName").value.trim() || user;
+  const from = document.getElementById("fromStn").value;
+  const to = document.getElementById("toStn").value;
+  const date = document.getElementById("journeyDate").value;
+  const sel = document.getElementById("coachClass");
+  const fare = Number(sel.selectedOptions[0].dataset.fare);
+  const statuses = ["CNF", "RAC", "WL/4"];
+  const status = statuses[tState.tickets.length % statuses.length];
+  const pnr = "PNR" + Math.floor(1000 + Math.random() * 9000);
+  tState.tickets.unshift({ pnr, user, pax, route: `${from} -> ${to}`, date, cls: sel.value, fare, pay: document.getElementById("payMode").value, status });
+  document.getElementById("pnrQuery").value = pnr;
+  saveRail();
+  alert(`Booked! PNR: ${pnr} (${status})`);
+}
+function checkPNR() {
+  const pnr = document.getElementById("pnrQuery").value.trim().toUpperCase();
+  const t = tState.tickets.find(x => x.pnr === pnr);
+  document.getElementById("pnrResult").textContent = t
+    ? `${t.pnr}: ${t.pax} | ${t.route} on ${t.date} | Class ${t.cls} | Status: ${t.status}`
+    : "PNR not found.";
+}
+function cancelPNR() {
+  const pnr = document.getElementById("pnrQuery").value.trim().toUpperCase();
+  const t = tState.tickets.find(x => x.pnr === pnr);
+  if (!t || t.status === "CANCELLED") return alert("Valid active PNR required.");
+  t.status = "CANCELLED";
+  const refund = Math.round(t.fare * 0.8);
+  saveRail();
+  alert(`Ticket ${pnr} cancelled. Refund initiated: Rs. ${refund}.`);
+}
+function renderRail() {
+  document.getElementById("railBody").innerHTML = tState.tickets.map(t => `
+    <tr>
+      <td>${t.pnr}</td><td>${t.pax}</td><td>${t.route} (${t.date})</td><td>${t.cls}</td><td>Rs. ${t.fare}</td><td>${t.status}</td>
+      <td><button onclick="window.print()">Print</button></td>
+    </tr>
+  `).join("");
+}
+renderRail();
+</script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exp 3 - Bus Ticket Booking</title>
+<style>
+  * { box-sizing: border-box; font-family: Arial, sans-serif; }
+  body { margin: 0; background: #f3f4f6; color: #111827; }
+  header { background: #991b1b; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+  main { max-width: 1050px; margin: 20px auto; padding: 0 16px; }
+  .card { background: #fff; padding: 18px; border-radius: 8px; margin-bottom: 16px; box-shadow: 0 1px 5px rgba(0,0,0,.08); }
+  .seats { display: grid; grid-template-columns: repeat(4, 56px); gap: 8px; margin: 12px 0; }
+  .seat { padding: 10px 0; text-align: center; border: 1px solid #6b7280; border-radius: 4px; cursor: pointer; background: #fff; }
+  .seat.booked { background: #d1d5db; cursor: not-allowed; }
+  .seat.selected { background: #16a34a; color: #fff; border-color: #16a34a; }
+  input, select, button { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 4px; margin-right: 6px; }
+  button.primary { background: #991b1b; color: #fff; border: 0; cursor: pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h2>ExpressBus Reservations</h2>
+  <span id="busAuthStatus">Logged out</span>
+</header>
+
+<main>
+  <div class="card">
+    <h3>Login / Register / Forgot Password</h3>
+    <input id="busEmail" placeholder="Email">
+    <input id="busPass" type="password" placeholder="Password">
+    <button class="primary" onclick="busLogin()">Login</button>
+    <button onclick="alert('Account registered.')">Register</button>
+    <button onclick="alert('Password reset link dispatched.')">Forgot Password</button>
+  </div>
+
+  <div class="card">
+    <h3>Search Bus &amp; Select Seats</h3>
+    <select id="busRoute" onchange="renderBus()">
+      <option value="Chennai - Bengaluru (Volvo AC, Rs.850)">Chennai - Bengaluru (Volvo AC, Rs.850)</option>
+      <option value="Chennai - Madurai (Sleeper Coach, Rs.720)">Chennai - Madurai (Sleeper Coach, Rs.720)</option>
+    </select>
+    <input id="busDate" type="date">
+    <input id="paxName" placeholder="Passenger Name">
+    <div id="seatsGrid" class="seats"></div>
+    <button class="primary" onclick="confirmBusTicket()">Confirm Ticket</button>
+  </div>
+
+  <div class="card">
+    <h3>Bookings &amp; Cancellation</h3>
+    <ul id="busBookings"></ul>
+    <h4>Passenger Comments</h4>
+    <input id="commentIn" placeholder="Share feedback on this bus...">
+    <button onclick="addComment()">Post Comment</button>
+    <ul id="commentsList"></ul>
+  </div>
+
+  <div class="card">
+    <h3>Admin Report Summary</h3>
+    <p id="busReport"></p>
+  </div>
+</main>
+
+<script>
+document.getElementById("busDate").value = new Date().toISOString().slice(0, 10);
+let bState = JSON.parse(localStorage.getItem("bus_state") || "null") || {
+  user: null,
+  booked: { "Chennai - Bengaluru (Volvo AC, Rs.850)": [2, 7], "Chennai - Madurai (Sleeper Coach, Rs.720)": [5] },
+  tickets: [],
+  comments: ["Smooth Volvo suspension and on-time boarding."]
+};
+let selectedSeats = [];
+
+function saveBus() { localStorage.setItem("bus_state", JSON.stringify(bState)); renderBus(); }
+function busLogin() {
+  bState.user = document.getElementById("busEmail").value.trim() || "passenger@demo.in";
+  saveBus();
+}
+function toggleSeat(n) {
+  const route = document.getElementById("busRoute").value;
+  if ((bState.booked[route] || []).includes(n)) return;
+  selectedSeats = selectedSeats.includes(n) ? selectedSeats.filter(x => x !== n) : [...selectedSeats, n];
+  renderBus();
+}
+function confirmBusTicket() {
+  const route = document.getElementById("busRoute").value;
+  const pax = document.getElementById("paxName").value.trim() || "Passenger";
+  const date = document.getElementById("busDate").value;
+  if (!selectedSeats.length) return alert("Select at least one seat.");
+  bState.booked[route] = [...new Set([...(bState.booked[route] || []), ...selectedSeats])];
+  const id = "BUS" + (Date.now() % 10000);
+  bState.tickets.push({ id, pax, route, date, seats: [...selectedSeats] });
+  selectedSeats = [];
+  alert(`Booking ${id} confirmed.`);
+  saveBus();
+}
+function cancelBusTicket(id) {
+  const idx = bState.tickets.findIndex(t => t.id === id);
+  if (idx === -1) return;
+  const t = bState.tickets[idx];
+  bState.booked[t.route] = (bState.booked[t.route] || []).filter(s => !t.seats.includes(s));
+  bState.tickets.splice(idx, 1);
+  saveBus();
+}
+function addComment() {
+  const txt = document.getElementById("commentIn").value.trim();
+  if (!txt) return;
+  bState.comments.unshift(txt);
+  document.getElementById("commentIn").value = "";
+  saveBus();
+}
+function renderBus() {
+  document.getElementById("busAuthStatus").textContent = bState.user ? `Logged in: ${bState.user}` : "Logged out";
+  const route = document.getElementById("busRoute").value;
+  const booked = bState.booked[route] || [];
+  const grid = document.getElementById("seatsGrid");
+  grid.innerHTML = "";
+  for (let i = 1; i <= 16; i++) {
+    const isBooked = booked.includes(i);
+    const isSel = selectedSeats.includes(i);
+    grid.innerHTML += `<div class="seat ${isBooked ? "booked" : ""} ${isSel ? "selected" : ""}" onclick="toggleSeat(${i})">S${i}</div>`;
+  }
+  document.getElementById("busBookings").innerHTML = bState.tickets.map(t =>
+    `<li>${t.id} - ${t.pax} (${t.route}, Seats: ${t.seats.join(", ")}) <button onclick="cancelBusTicket('${t.id}')">Cancel</button></li>`
+  ).join("") || "<li>No active tickets.</li>";
+  document.getElementById("commentsList").innerHTML = bState.comments.map(c => `<li>${c}</li>`).join("");
+  const totalSeatsBooked = Object.values(bState.booked).flat().length;
+  document.getElementById("busReport").textContent = `Active Tickets: ${bState.tickets.length} | Total Occupied Seats Across Routes: ${totalSeatsBooked} | Comments: ${bState.comments.length}`;
+}
+renderBus();
+</script>
+</body>
+</html>

@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exp 1 - Campus Library Portal</title>
+<style>
+  * { box-sizing: border-box; font-family: "Times New Roman", Georgia, serif; }
+  body { margin: 0; background: #f4f5f7; color: #111; }
+  header { background: #162438; color: #fff; padding: 16px 24px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+  nav button { margin-left: 6px; padding: 8px 12px; border: 0; border-radius: 4px; cursor: pointer; background: #2d4669; color: #fff; }
+  nav button.active { background: #e09f3e; color: #111; font-weight: bold; }
+  main { max-width: 1100px; margin: 20px auto; padding: 0 16px; }
+  .panel { display: none; background: #fff; padding: 20px; border-radius: 6px; box-shadow: 0 2px 8px rgba(0,0,0,.08); margin-bottom: 18px; }
+  .panel.active { display: block; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
+  input, select, button { padding: 8px 10px; border: 1px solid #bbb; border-radius: 4px; }
+  button.primary { background: #162438; color: #fff; border: 0; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+  th { background: #eef1f5; }
+  .badge { padding: 2px 7px; border-radius: 4px; font-size: 12px; background: #e6f4ea; color: #137333; }
+  .badge.out { background: #fce8e6; color: #c5221f; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h2 style="margin:0;">Local Library Portal</h2>
+    <small id="sessionLabel">Role: Guest</small>
+  </div>
+  <nav>
+    <button class="active" data-tab="catalog">Catalog &amp; Borrow</button>
+    <button data-tab="materials">Materials</button>
+    <button data-tab="admin">Librarian Admin</button>
+    <button data-tab="contact">Contact</button>
+  </nav>
+</header>
+
+<main>
+  <section id="catalog" class="panel active">
+    <h3>Book Catalog &amp; Borrowing</h3>
+    <div class="row">
+      <input id="loginUser" placeholder="Student / Reg No (e.g. 192324044)">
+      <select id="loginRole">
+        <option value="student">Student</option>
+        <option value="admin">Librarian Admin</option>
+      </select>
+      <button class="primary" onclick="login()">Login</button>
+      <input id="bookSearch" placeholder="Search title or author..." oninput="renderBooks()">
+    </div>
+    <table>
+      <thead><tr><th>ID</th><th>Title</th><th>Author</th><th>Status</th><th>Due Date</th><th>Fine (Rs.5/day)</th><th>Action</th></tr></thead>
+      <tbody id="bookTable"></tbody>
+    </table>
+    <h4>My Borrow History</h4>
+    <table>
+      <thead><tr><th>Book</th><th>Issue Date</th><th>Exp Date</th><th>Returned</th><th>Fine</th></tr></thead>
+      <tbody id="historyTable"></tbody>
+    </table>
+  </section>
+
+  <section id="materials" class="panel">
+    <h3>Year &amp; Semester Materials</h3>
+    <div class="row">
+      <select id="matYear" onchange="renderMaterials()">
+        <option value="">All Years</option>
+        <option value="1">Year 1</option>
+        <option value="2">Year 2</option>
+        <option value="3">Year 3</option>
+      </select>
+      <select id="matSem" onchange="renderMaterials()">
+        <option value="">All Semesters</option>
+        <option value="1">Sem 1</option>
+        <option value="2">Sem 2</option>
+        <option value="5">Sem 5</option>
+      </select>
+    </div>
+    <table>
+      <thead><tr><th>Title</th><th>Year</th><th>Sem</th><th>Action</th></tr></thead>
+      <tbody id="matTable"></tbody>
+    </table>
+  </section>
+
+  <section id="admin" class="panel">
+    <h3>Librarian Inventory &amp; Material Management</h3>
+    <div class="row">
+      <input id="newTitle" placeholder="Book Title">
+      <input id="newAuthor" placeholder="Author">
+      <button class="primary" onclick="addBook()">Add Book</button>
+    </div>
+    <div class="row">
+      <input id="matTitle" placeholder="Material Title">
+      <input id="matYearIn" type="number" min="1" max="4" value="3" style="width:80px;">
+      <input id="matSemIn" type="number" min="1" max="8" value="5" style="width:80px;">
+      <button class="primary" onclick="addMaterial()">Upload Material</button>
+    </div>
+  </section>
+
+  <section id="contact" class="panel">
+    <h3>Contact Library Desk</h3>
+    <form onsubmit="event.preventDefault(); alert('Inquiry submitted to library desk.'); this.reset();">
+      <div class="row"><input required placeholder="Your Name"><input required type="email" placeholder="Email"></div>
+      <textarea required rows="4" style="width:100%;padding:8px;" placeholder="Message or book request"></textarea><br><br>
+      <button class="primary" type="submit">Send Message</button>
+    </form>
+  </section>
+</main>
+
+<script>
+const DAY_MS = 86400000;
+let state = JSON.parse(localStorage.getItem("lib_state") || "null") || {
+  user: "192324044",
+  role: "student",
+  books: [
+    { id: 1, title: "Computer Networks", author: "Tanenbaum", borrower: null, issueDate: null, dueDate: null },
+    { id: 2, title: "Cryptography & Security", author: "Stallings", borrower: "192324044", issueDate: Date.now() - 18*DAY_MS, dueDate: Date.now() - 4*DAY_MS },
+    { id: 3, title: "Operating Systems", author: "Silberschatz", borrower: null, issueDate: null, dueDate: null }
+  ],
+  history: [],
+  materials: [
+    { title: "Internet Programming Notes", year: 3, sem: 5 },
+    { title: "R Programming Lab Manual", year: 2, sem: 3 }
+  ]
+};
+
+function save() { localStorage.setItem("lib_state", JSON.stringify(state)); renderAll(); }
+function calcFine(dueDate) {
+  if (!dueDate) return 0;
+  const lateDays = Math.floor((Date.now() - dueDate) / DAY_MS);
+  return lateDays > 0 ? lateDays * 5 : 0;
+}
+function login() {
+  state.user = document.getElementById("loginUser").value.trim() || "192324044";
+  state.role = document.getElementById("loginRole").value;
+  save();
+}
+function addBook() {
+  if (state.role !== "admin") return alert("Switch role to Librarian Admin first.");
+  const title = document.getElementById("newTitle").value.trim();
+  const author = document.getElementById("newAuthor").value.trim();
+  if (!title || !author) return;
+  state.books.push({ id: Date.now() % 10000, title, author, borrower: null, issueDate: null, dueDate: null });
+  document.getElementById("newTitle").value = "";
+  document.getElementById("newAuthor").value = "";
+  save();
+}
+function borrowBook(id) {
+  const b = state.books.find(x => x.id === id);
+  if (!b || b.borrower) return;
+  b.borrower = state.user;
+  b.issueDate = Date.now();
+  b.dueDate = Date.now() + 14 * DAY_MS;
+  save();
+}
+function returnBook(id) {
+  const b = state.books.find(x => x.id === id);
+  if (!b || !b.borrower) return;
+  const fine = calcFine(b.dueDate);
+  state.history.unshift({ title: b.title, issue: new Date(b.issueDate).toLocaleDateString(), due: new Date(b.dueDate).toLocaleDateString(), returned: new Date().toLocaleDateString(), fine });
+  b.borrower = null; b.issueDate = null; b.dueDate = null;
+  save();
+}
+function deleteBook(id) {
+  if (state.role !== "admin") return alert("Admin only.");
+  state.books = state.books.filter(x => x.id !== id);
+  save();
+}
+function addMaterial() {
+  if (state.role !== "admin") return alert("Admin only.");
+  const title = document.getElementById("matTitle").value.trim();
+  const year = Number(document.getElementById("matYearIn").value);
+  const sem = Number(document.getElementById("matSemIn").value);
+  if (!title) return;
+  state.materials.push({ title, year, sem });
+  document.getElementById("matTitle").value = "";
+  save();
+}
+function renderBooks() {
+  const q = document.getElementById("bookSearch").value.toLowerCase();
+  const tbody = document.getElementById("bookTable");
+  tbody.innerHTML = "";
+  state.books.filter(b => b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q)).forEach(b => {
+    const fine = calcFine(b.dueDate);
+    const delBtn = state.role === "admin" ? `<button onclick="deleteBook(${b.id})">Delete</button>` : "";
+    const actBtn = b.borrower
+      ? `<button onclick="returnBook(${b.id})">Return</button>`
+      : `<button class="primary" onclick="borrowBook(${b.id})">Issue</button>`;
+    tbody.innerHTML += `<tr>
+      <td>${b.id}</td><td>${b.title}</td><td>${b.author}</td>
+      <td><span class="badge ${b.borrower ? "out" : ""}">${b.borrower ? "Issued to " + b.borrower : "Available"}</span></td>
+      <td>${b.dueDate ? new Date(b.dueDate).toLocaleDateString() : "-"}</td>
+      <td>Rs. ${fine}</td><td>${actBtn} ${delBtn}</td>
+    </tr>`;
+  });
+  const ht = document.getElementById("historyTable");
+  ht.innerHTML = state.history.map(h => `<tr><td>${h.title}</td><td>${h.issue}</td><td>${h.due}</td><td>${h.returned}</td><td>Rs. ${h.fine}</td></tr>`).join("") || "<tr><td colspan='5'>No completed returns yet.</td></tr>";
+}
+function renderMaterials() {
+  const y = document.getElementById("matYear").value;
+  const s = document.getElementById("matSem").value;
+  const rows = state.materials.filter(m => (!y || m.year == y) && (!s || m.sem == s));
+  document.getElementById("matTable").innerHTML = rows.map(m =>
+    `<tr><td>${m.title}</td><td>Year ${m.year}</td><td>Sem ${m.sem}</td><td><button onclick="alert('Downloading ${m.title}...')">Download</button></td></tr>`
+  ).join("");
+}
+function renderAll() {
+  document.getElementById("sessionLabel").textContent = `User: ${state.user} | Role: ${state.role.toUpperCase()}`;
+  renderBooks();
+  renderMaterials();
+}
+document.querySelectorAll("nav button").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("nav button").forEach(b => b.classList.remove("active"));
+    document.querySelectorAll(".panel").forEach(p => p.classList.remove("active"));
+    btn.classList.add("active");
+    document.getElementById(btn.dataset.tab).classList.add("active");
+  });
+});
+renderAll();
+</script>
+</body>
+</html>

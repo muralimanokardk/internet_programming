@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exp 5 - Flight Reservation System</title>
+<style>
+  body { font-family: Arial, sans-serif; background: #f0f6fc; margin: 0; color: #0f172a; }
+  header { background: #0369a1; color: #fff; padding: 16px 24px; display: flex; justify-content: space-between; }
+  main { max-width: 1020px; margin: 20px auto; padding: 0 16px; }
+  .card { background: #fff; padding: 18px; border-radius: 8px; margin-bottom: 16px; box-shadow: 0 2px 6px rgba(0,0,0,.07); }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
+  input, select, button { padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 4px; }
+  button.primary { background: #0369a1; color: #fff; border: 0; cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px; text-align: left; }
+</style>
+</head>
+<body>
+<header><h2>SkyLine GDS Flight Booking</h2><span id="fltAuth">Admin / User Portal</span></header>
+<main>
+  <div class="card">
+    <h3>Search Flights &amp; Book E-Ticket</h3>
+    <div class="row">
+      <input id="fltDest" value="DEL (New Delhi)" placeholder="Destination">
+      <input id="fltDate" type="date">
+      <select id="fltClass">
+        <option value="Economy" data-base="4800">Economy (Rs.4800)</option>
+        <option value="Business" data-base="12400">Business (Rs.12400)</option>
+      </select>
+      <select id="fltSeat"><option>12A</option><option>12B</option><option>14C</option><option>16F</option></select>
+      <input id="fltPax" placeholder="Passenger Name">
+      <button class="primary" onclick="bookFlight()">Pay &amp; Issue E-Ticket</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>My Tickets &amp; Itinerary</h3>
+    <table>
+      <thead><tr><th>Ref</th><th>Passenger</th><th>Flight</th><th>Class / Seat</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody id="fltBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Customer Feedback &amp; Admin Report</h3>
+    <div class="row">
+      <input id="fltFeedback" placeholder="Feedback on cabin/service...">
+      <button onclick="sendFeedback()">Submit Feedback</button>
+    </div>
+    <p id="fltReport"></p>
+    <ul id="fltFeedbackList"></ul>
+  </div>
+</main>
+
+<script>
+document.getElementById("fltDate").value = new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10);
+let fState = JSON.parse(localStorage.getItem("flt_state") || "null") || {
+  bookings: [],
+  feedback: []
+};
+function saveFlt() { localStorage.setItem("flt_state", JSON.stringify(fState)); renderFlt(); }
+function bookFlight() {
+  const dest = document.getElementById("fltDest").value;
+  const date = document.getElementById("fltDate").value;
+  const clsSel = document.getElementById("fltClass");
+  const fare = Number(clsSel.selectedOptions[0].dataset.base);
+  const seat = document.getElementById("fltSeat").value;
+  const pax = document.getElementById("fltPax").value.trim() || "Traveler";
+  const ref = "FLT" + (Date.now() % 100000);
+  fState.bookings.unshift({ ref, pax, flight: `SL-402 -> ${dest} (${date})`, cls: `${clsSel.value} / ${seat}`, fare, status: "Confirmed" });
+  saveFlt();
+  alert(`E-Ticket ${ref} issued with confirmation details.`);
+}
+function cancelFlight(ref) {
+  const b = fState.bookings.find(x => x.ref === ref);
+  if (b) { b.status = "Cancelled"; saveFlt(); }
+}
+function sendFeedback() {
+  const txt = document.getElementById("fltFeedback").value.trim();
+  if (!txt) return;
+  fState.feedback.unshift(txt);
+  document.getElementById("fltFeedback").value = "";
+  saveFlt();
+}
+function renderFlt() {
+  document.getElementById("fltBody").innerHTML = fState.bookings.map(b => `
+    <tr>
+      <td>${b.ref}</td><td>${b.pax}</td><td>${b.flight}</td><td>${b.cls}</td><td>${b.status}</td>
+      <td>
+        <button onclick="window.print()">Print E-Ticket</button>
+        <button onclick="cancelFlight('${b.ref}')">Cancel</button>
+      </td>
+    </tr>
+  `).join("") || "<tr><td colspan='6'>No flights booked yet.</td></tr>";
+  const revenue = fState.bookings.filter(b => b.status === "Confirmed").reduce((s, b) => s + b.fare, 0);
+  document.getElementById("fltReport").textContent = `Admin Report — Confirmed Bookings: ${fState.bookings.filter(b => b.status === "Confirmed").length} | Gross Revenue: Rs. ${revenue}`;
+  document.getElementById("fltFeedbackList").innerHTML = fState.feedback.map(f => `<li>${f}</li>`).join("");
+}
+renderFlt();
+</script>
+</body>
+</html>
